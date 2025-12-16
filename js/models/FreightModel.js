@@ -11,11 +11,11 @@ export class FreightModel {
         };
 
         this.frotaDefault = [
-            { id: "Van", tipo: "Van", capKg: 1500, qtd: 2, maxStops: 30, consumo: 9.0, eixos: 2, custoFixo: 100 },
-            { id: "3/4", tipo: "3/4 (VUC)", capKg: 4000, qtd: 3, maxStops: 25, consumo: 7.0, eixos: 2, custoFixo: 150 },
+            { id: "Van", tipo: "Van", capKg: 1800, qtd: 2, maxStops: 30, consumo: 9.0, eixos: 2, custoFixo: 100 },
+            { id: "3/4", tipo: "3/4 (VUC)", capKg: 5000, qtd: 3, maxStops: 25, consumo: 7.0, eixos: 2, custoFixo: 150 },
             { id: "Toco", tipo: "Toco", capKg: 8000, qtd: 3, maxStops: 20, consumo: 5.5, eixos: 2, custoFixo: 200 },
             { id: "Truck", tipo: "Truck", capKg: 14000, qtd: 5, maxStops: 15, consumo: 4.0, eixos: 3, custoFixo: 300 },
-            { id: "Bi-truck", tipo: "Bi-Truck", capKg: 23000, qtd: 4, maxStops: 12, consumo: 3.5, eixos: 4, custoFixo: 350 },
+            { id: "Bi-truck", tipo: "Bi-Truck", capKg: 18000, qtd: 4, maxStops: 12, consumo: 3.5, eixos: 4, custoFixo: 350 },
             { id: "Carreta", tipo: "Carreta", capKg: 32000, qtd: 2, maxStops: 5, consumo: 2.5, eixos: 5, custoFixo: 450 },
             { id: "Rodotrem", tipo: "Rodotrem", capKg: 50000, qtd: 1, maxStops: 2, consumo: 1.8, eixos: 9, custoFixo: 700 }
         ];
@@ -40,20 +40,17 @@ export class FreightModel {
 
     processarPlanilha(json) {
         return json.map((row, idx) => {
-            const cleanNum = (v) => {
-                if (typeof v === 'number') return v;
-                return parseFloat(String(v || 0).replace('R$', '').replace(/\./g, '').replace(',', '.').trim()) || 0;
-            };
+            const cleanNum = (v) => parseFloat(String(v || 0).replace('R$', '').replace(/\./g, '').replace(',', '.').trim()) || 0;
             const cleanStr = (s) => String(s || '').trim().toUpperCase();
 
-            // --- CORREÇÃO DE PESO ---
+            // --- CORREÇÃO DEFINITIVA DE PESO ---
+            // Assume que a planilha está SEMPRE em Toneladas
             let peso = cleanNum(row['Peso'] || row['peso']);
+            let pesoKg = peso * 1000;
 
-            // Regra: Se valor < 100, assume Tonelada e converte para KG.
-            // Ex: 0.050 -> 50kg | 2.0 -> 2000kg | 1500 -> 1500kg (mantém)
-            if (peso > 0 && peso < 100) {
-                peso = peso * 1000;
-            }
+            // Volume (Estimativa se não tiver)
+            let volume = cleanNum(row['Volume'] || row['volume'] || row['m3']);
+            if (volume === 0 && pesoKg > 0) volume = pesoKg / 250;
 
             const ag = cleanStr(row['Agendamento'] || row['agendamento']);
             const temAg = ag.includes('SIM') || ag.includes('S');
@@ -66,7 +63,8 @@ export class FreightModel {
                 uf: cleanStr(row['UF'] || row['uf']),
                 bairro: cleanStr(row['Bairro'] || row['bairro']),
                 endereco: `${cleanStr(row['Bairro'] || '')}, ${cleanStr(row['Cidade'] || '')} - ${cleanStr(row['UF'] || '')}, Brasil`.replace(/^, /, ''),
-                peso: peso,
+                peso: pesoKg, // Kg Corrigido
+                volume: volume,
                 valor: cleanNum(row['Valor'] || row['valor']),
                 agendado: temAg,
                 dataAgenda: row['Data Agendamento'] || '',
@@ -83,7 +81,7 @@ export class FreightModel {
     distanciaKm(lat1, lon1, lat2, lon2) { const R = 6371; const dLat = (lat2 - lat1) * Math.PI / 180; const dLon = (lon2 - lon1) * Math.PI / 180; const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2); return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)); }
 
     gerarViagensInteligentes(origem, destinos, configFrota, configGlobal) {
-        let frota = JSON.parse(JSON.stringify(configFrota)).sort((a, b) => b.capKg - a.capKg);
+        let frota = JSON.parse(JSON.stringify(configFrota));
 
         let pedidos = destinos.map(d => {
             d.distOrigem = this.distanciaKm(origem.lat, origem.lon, d.lat, d.lon);
@@ -111,8 +109,18 @@ export class FreightModel {
                 let melhorVeiculoIdx = -1;
                 let melhorIndices = [];
 
-                for (let vIdx = 0; vIdx < frota.length; vIdx++) {
-                    const veiculo = frota[vIdx];
+                // Lógica de Priorização (Switch do usuário)
+                const pesoCluster = cluster.reduce((acc, p) => acc + p.peso, 0);
+                let frotaIteracao = [...frota];
+
+                if (configGlobal.prioritizeSmall && pesoCluster <= 8500) {
+                    frotaIteracao.sort((a, b) => a.capKg - b.capKg); // Menor -> Maior
+                } else {
+                    frotaIteracao.sort((a, b) => b.capKg - a.capKg); // Maior -> Menor (Padrão)
+                }
+
+                for (let vIdx = 0; vIdx < frotaIteracao.length; vIdx++) {
+                    const veiculo = frotaIteracao[vIdx];
                     if (veiculo.qtd <= 0) continue;
 
                     let carga = [], pesoTotal = 0, indices = [];
@@ -130,15 +138,21 @@ export class FreightModel {
                     if (carga.length > 0) {
                         const ocupacao = pesoTotal / veiculo.capKg;
                         let aceitavel = true;
+                        // Regra de Eficiência
                         if (veiculo.capKg > 40000 && ocupacao < 0.70) aceitavel = false;
                         if (veiculo.capKg > 25000 && ocupacao < 0.60) aceitavel = false;
                         if (cluster.length < 5) aceitavel = true;
 
-                        const score = (1 / (ocupacao + 0.01)) * (veiculo.custoFixo || 100);
+                        // Se estiver priorizando pequenos e o veiculo for pequeno, bonus no score
+                        let bonus = 1;
+                        if (configGlobal.prioritizeSmall && veiculo.capKg <= 8500) bonus = 0.5;
+
+                        const score = ((1 / (ocupacao + 0.01)) * (veiculo.custoFixo || 100)) * bonus;
 
                         if (aceitavel && score < melhorScore) {
                             melhorScore = score;
-                            melhorVeiculoIdx = vIdx;
+                            // Encontra indice na frota original
+                            melhorVeiculoIdx = frota.findIndex(v => v.id === veiculo.id);
                             melhorIndices = indices;
                             melhorViagem = {
                                 id: Math.random().toString(36).substr(2, 6),
@@ -192,7 +206,7 @@ export class FreightModel {
             const custoFixo = viagem.veiculo.custoFixo || 0;
             const pedagiosQtd = Math.floor(distKm / 100);
             const custoPedagio = pedagiosQtd * (viagem.veiculo.eixos || 2) * 9.0;
-            const custoTotalReal = custoDiesel + custoPedagio + custoFixo;
+            const custoTotalReal = custoDiesel + custoPedagio + custoFixo; // SEM MOTORISTA
 
             const tempoDescargaMin = (viagem.pesoTotal / 1000) * configGlobal.unloadTime;
             const tempoTotalSec = tripIda.duration + tripVolta.duration + (tempoDescargaMin * 60);
@@ -204,7 +218,7 @@ export class FreightModel {
                 geometryIda: tripIda.geometry, geometryVolta: tripVolta.geometry,
                 distKm, custoTotal: custoTotalReal,
                 custoDiesel, custoPedagio,
-                tempoFormatado
+                tempoFormatado, pedagiosQtd
             };
         } catch (e) {
             return { geometryIda: null, geometryVolta: null, distKm: 0, custoTotal: 0 };

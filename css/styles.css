@@ -21,7 +21,7 @@ html, body { height: 100%; width: 100%; margin: 0; padding: 0; overflow: hidden;
 .trip-card.expanded .expand-icon { transform: rotate(180deg); }
 .fleet-input { width: 50px; text-align: center; border: 1px solid #ced4da; border-radius: 4px; padding: 2px; }
 .x-small { font-size: 0.75rem; }
-.route-selector { width: 70px; display: inline-block; }
+.route-selector { width: 60px; display: inline-block; }
 @media (max-width: 768px) { .main-layout { flex-direction: column-reverse; } .sidebar-container { width: 100%; height: 60%; border-right: none; border-top: 2px solid #0d6efd; } .map-container { height: 40%; } .dragbar { display: none; } }
 @keyframes slideDown { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 ::-webkit-scrollbar { width: 8px; height: 8px; }

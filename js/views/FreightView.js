@@ -31,6 +31,8 @@ export class FreightView {
             setVal('unloadTime', config.unload || 30);
             const check = document.getElementById('returnToOrigin');
             if (check) check.checked = (config.roundtrip !== false);
+            const checkPrior = document.getElementById('prioritizeSmall');
+            if (checkPrior) checkPrior.checked = (config.prioritizeSmall === true);
         }
         this.renderizarTabelaFrota(frota);
     }
@@ -40,7 +42,8 @@ export class FreightView {
             dieselPrice: this.getSafeVal('dieselPrice', 6.20),
             unloadTime: this.getSafeVal('unloadTime', 30),
             radiusKm: this.getSafeVal('radiusInput', 300),
-            roundtrip: document.getElementById('returnToOrigin') ? document.getElementById('returnToOrigin').checked : true
+            roundtrip: document.getElementById('returnToOrigin') ? document.getElementById('returnToOrigin').checked : true,
+            prioritizeSmall: document.getElementById('prioritizeSmall') ? document.getElementById('prioritizeSmall').checked : false
         };
     }
 
@@ -55,11 +58,7 @@ export class FreightView {
             tr.innerHTML = `<td>${d.pedido}</td><td><small>${d.cliente.substr(0, 15)}</small></td><td>${d.cidade}/${d.uf}</td><td>${d.bairro}</td><td>${d.peso.toLocaleString()}kg</td><td>${ag}</td><td>${d.status}</td>`;
             tbody.appendChild(tr);
         });
-
-        this.dataTable = $('#dataTable').DataTable({
-            language: { "sSearch": "Pesquisar", "sInfo": "Mostrando _START_ a _END_", "oPaginate": { "sNext": ">", "sPrevious": "<" } },
-            pageLength: 25, scrollX: true, autoWidth: false
-        });
+        this.dataTable = $('#dataTable').DataTable({ language: { "sSearch": "Pesquisar", "sInfo": "Mostrando _START_ a _END_", "oPaginate": { "sNext": ">", "sPrevious": "<" } }, pageLength: 25, scrollX: true, autoWidth: false });
         this.setText('totalPedidosBadge', `${dados.length}`);
     }
 
@@ -74,22 +73,9 @@ export class FreightView {
             return;
         }
 
-        let html = `<div class="table-responsive"><table class="table table-hover table-sm small align-middle">
-            <thead class="table-danger"><tr><th>Pedido</th><th>Cliente</th><th>Cidade</th><th>Peso</th><th class="text-center">Alocar na Rota</th></tr></thead><tbody>`;
-
+        let html = `<div class="table-responsive"><table class="table table-hover table-sm small align-middle"><thead class="table-danger"><tr><th>Pedido</th><th>Cliente</th><th>Cidade</th><th>Peso</th><th class="text-center">Alocar na Rota</th></tr></thead><tbody>`;
         backlog.forEach((p, i) => {
-            html += `<tr>
-                    <td><strong>${p.pedido}</strong></td>
-                    <td>${p.cliente.substr(0, 12)}</td>
-                    <td>${p.cidade}</td>
-                    <td>${p.peso}kg</td>
-                    <td class="text-center" style="width: 150px;">
-                        <div class="input-group input-group-sm">
-                            <input type="number" class="form-control route-selector" placeholder="#" min="1" max="${qtdRotas}" id="manualRoute_${i}">
-                            <button class="btn btn-primary btn-manual-add" data-ped-idx="${i}" title="Incluir"><i class="fas fa-plus"></i></button>
-                        </div>
-                    </td>
-                </tr>`;
+            html += `<tr><td><strong>${p.pedido}</strong></td><td>${p.cliente.substr(0, 12)}</td><td>${p.cidade}</td><td>${p.peso}kg</td><td class="text-center" style="width: 150px;"><div class="input-group input-group-sm"><input type="number" class="form-control route-selector" placeholder="#" min="1" max="${qtdRotas}" id="manualRoute_${i}"><button class="btn btn-primary btn-manual-add" data-ped-idx="${i}" title="Incluir"><i class="fas fa-plus"></i></button></div></td></tr>`;
         });
         html += `</tbody></table></div>`;
         container.innerHTML = html;
@@ -104,22 +90,14 @@ export class FreightView {
         res.viagens.forEach((v, idx) => {
             const p = v.ocupacaoPct; const cor = p > 90 ? 'bg-success' : (p > 70 ? 'bg-primary' : 'bg-warning');
 
-            // --- ATUALIZAÇÃO VISUAL: INCLUÍDO CIDADE ---
             let listaHtml = `<div class="trip-details bg-light p-2 rounded"><small class="text-muted fw-bold d-block mb-1">Entregas (${v.destinos.length}):</small><ul class="list-unstyled mb-0 mt-1 small">`;
             v.destinos.forEach((d, i) => {
-                const icon = d.agendado ? '<i class="fas fa-clock text-warning" title="Agendado"></i> ' : '';
-                listaHtml += `
-                    <li class="d-flex justify-content-between align-items-center border-bottom py-1">
-                        <div class="text-truncate" style="max-width: 160px; line-height: 1.2;">
-                            <span class="fw-bold">${icon} ${d.pedido}</span><br>
-                            <span class="text-muted small">${d.cliente.substr(0, 15)}</span><br>
-                            <span class="x-small text-primary"><i class="fas fa-map-marker-alt"></i> ${d.cidade}</span>
-                        </div>
-                        <div class="text-end">
-                            <span class="badge bg-secondary p-1 me-1">${d.peso}kg</span>
-                            <i class="fas fa-trash-alt btn-remove-order text-danger" data-trip="${idx}" data-ped="${i}" style="cursor:pointer" title="Remover"></i>
-                        </div>
-                    </li>`;
+                const icon = d.agendado ? '<i class="fas fa-clock text-warning"></i> ' : '';
+                // INCLUINDO CIDADE AQUI
+                listaHtml += `<li class="d-flex justify-content-between align-items-center border-bottom py-1">
+                                <span class="text-truncate" style="max-width: 140px;">${icon}<span class="fw-bold">${d.pedido}</span> ${d.cliente.substr(0, 10)}<br><span class="x-small text-muted">${d.cidade}</span></span>
+                                <div><span class="badge bg-secondary p-1 me-2">${d.peso}kg</span><i class="fas fa-trash-alt btn-remove-order text-danger" data-trip="${idx}" data-ped="${i}" style="cursor:pointer" title="Remover"></i></div>
+                              </li>`;
             });
             listaHtml += `</ul></div>`;
 
@@ -130,7 +108,6 @@ export class FreightView {
 
         this.renderizarBacklog(res.backlog, res.viagens.length);
         if (res.backlog.length > 0) div.innerHTML += `<div class="card bg-danger bg-opacity-10 border-danger p-2 text-center text-danger small fw-bold mb-3">${res.backlog.length} pedidos sem frota.</div>`;
-
         const tabEl = document.querySelector('#result-tab'); if (tabEl) new bootstrap.Tab(tabEl).show();
     }
 
@@ -146,8 +123,8 @@ export class FreightView {
 
     imprimirManifesto(viagem, idx) {
         let linhas = '';
-        viagem.destinos.forEach((d, i) => { linhas += `<tr style="border-bottom:1px solid #eee"><td style="padding:5px">${i + 1}</td><td style="padding:5px"><b>${d.cliente}</b><br>${d.endereco}</td><td style="padding:5px">${d.pedido}</td><td style="padding:5px">${d.cidade}</td><td style="padding:5px">${d.peso}kg</td></tr>`; });
-        const win = window.open('', '', 'width=800,height=600'); win.document.write(`<html><head><title>Manifesto</title><style>body{font-family:sans-serif}table{width:100%;border-collapse:collapse}th{text-align:left;background:#f0f0f0}</style></head><body><h2>Manifesto de Carga #${idx + 1}</h2><p>Veículo: ${viagem.veiculo.tipo}</p><table><thead><tr><th>#</th><th>Cliente</th><th>Pedido</th><th>Cidade</th><th>Peso</th></tr></thead><tbody>${linhas}</tbody></table></body></html>`); win.document.close(); win.print();
+        viagem.destinos.forEach((d, i) => { linhas += `<tr style="border-bottom:1px solid #eee"><td style="padding:5px">${i + 1}</td><td style="padding:5px"><b>${d.cliente}</b><br>${d.endereco}</td><td style="padding:5px">${d.pedido}</td><td style="padding:5px">${d.peso}kg</td><td style="padding:5px">R$ ${d.valor.toLocaleString()}</td></tr>`; });
+        const win = window.open('', '', 'width=800,height=600'); win.document.write(`<html><head><title>Manifesto</title><style>body{font-family:sans-serif}table{width:100%;border-collapse:collapse}th{text-align:left;background:#f0f0f0}</style></head><body><h2>Manifesto de Carga #${idx + 1}</h2><p>Veículo: ${viagem.veiculo.tipo}</p><table><thead><tr><th>#</th><th>Cliente</th><th>Pedido</th><th>Peso</th><th>Valor</th></tr></thead><tbody>${linhas}</tbody></table></body></html>`); win.document.close(); win.print();
     }
 
     gerarLinkMaps(viagem) { const baseUrl = "https://www.google.com/maps/dir/?api=1"; const origin = `&origin=${viagem.origem.lat},${viagem.origem.lon}`; const destination = `&destination=${viagem.origem.lat},${viagem.origem.lon}`; const waypoints = `&waypoints=${viagem.destinos.map(d => `${d.lat},${d.lon}`).join('|')}`; return `${baseUrl}${origin}${destination}${waypoints}&travelmode=driving`; }

@@ -81,6 +81,8 @@ class FreightController {
         if (btnCalc) btnCalc.addEventListener('click', () => this.processar());
 
         document.addEventListener('click', async (e) => {
+
+            // REMOVER PEDIDO
             const btnRemove = e.target.closest('.btn-remove-order');
             if (btnRemove) {
                 e.stopPropagation();
@@ -95,6 +97,7 @@ class FreightController {
                 return;
             }
 
+            // ADICIONAR MANUAL
             const btnAdd = e.target.closest('.btn-manual-add');
             if (btnAdd) {
                 const pedIdx = parseInt(btnAdd.dataset.pedIdx);
